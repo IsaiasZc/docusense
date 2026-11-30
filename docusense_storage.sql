@@ -2,7 +2,7 @@
 
 -- 1. Create bucket 'documents'
 insert into storage.buckets (id, name, public)
-values ('documents', 'documents', false)
+values ('documents', 'documents', true)
 on conflict (id) do nothing;
 
 -- 2. Storage RLS Policies for 'documents' bucket
