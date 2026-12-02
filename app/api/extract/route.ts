@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 const ExtractedObject = z.object({
     vendorName: z.string(),
     date_of_purchase: z.string().nullable(),
+    item: z.string(),
     item_quantity: z.string(),
     sub_total: z.string().nullable(),
     tax: z.string().nullable(),
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
                     content: [
                         {
                             type: "text",
-                            text: "Extract and pull out all of the invoice or receipt fields from this image"
+                            text: "Extract and pull out all of the invoice or receipt fields from this image. You need to pull each item with its name, quantity, and price. Format the output of multiple items as Item: (Quantity: X, Price: $ X.XX), with each item seperated by a comma with price being the individual price of each item multiplied by the quantity. Item quantity should display the total amount of items from the invoice. Item should be replaced with the name of the item and each new item that is extracted from the document needs to be separated by a comma. If there is no quantity on the item then assume that the item only has a quantity of 1"
                         },
                         {
                             type: "image_url",
@@ -127,6 +128,7 @@ export async function POST(req: Request) {
         const fieldsToInsert = [
             { document_id: docRecord.id, field_name: "vendor_name", ai_value: extracted.vendorName, value: extracted.vendorName },
             { document_id: docRecord.id, field_name: "date", ai_value: extracted.date_of_purchase, value: extracted.date_of_purchase },
+            { document_id: docRecord.id, field_name: "item", ai_value: extracted.item, value: extracted.item },
             { document_id: docRecord.id, field_name: "item_quantity", ai_value: extracted.item_quantity, value: extracted.item_quantity },
             { document_id: docRecord.id, field_name: "subtotal", ai_value: extracted.sub_total, value: extracted.sub_total },
             { document_id: docRecord.id, field_name: "tax", ai_value: extracted.tax, value: extracted.tax },
