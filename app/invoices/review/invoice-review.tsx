@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-type Invoice = { id: string; file_name: string; file_path: string; status: string };
+type Invoice = { id: string; file_name: string; file_path: string; status: string; doc_type: string };
 
 // Field names shared with the rest of the team
 const FIELDS = [
   { name: "vendor_name", label: "Vendor", type: "text" },
-  { name: "date", label: "Invoice date", type: "date" },
+  { name: "date", label: "Date", type: "date" },
   { name: "subtotal", label: "Subtotal", type: "number" },
   { name: "tax", label: "Tax", type: "number" },
   { name: "total", label: "Total", type: "number" },
@@ -26,7 +26,7 @@ function fixDate(value: string) {
 
 export function InvoiceReview() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [message, setMessage] = useState("Loading invoices...");
+  const [message, setMessage] = useState("Loading documents...");
   const [selected, setSelected] = useState<Invoice | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
@@ -35,12 +35,12 @@ export function InvoiceReview() {
     async function loadInvoices() {
       const { data, error } = await supabase
         .from("documents")
-        .select("id,file_name,file_path,status")
-        .eq("doc_type", "invoice")
+        .select("id,file_name,file_path,status,doc_type")
+        .in("doc_type", ["invoice", "receipt"])
         .order("created_at", { ascending: false });
-      if (error) return setMessage("Could not load invoices.");
+      if (error) return setMessage("Could not load documents.");
       setInvoices(data ?? []);
-      setMessage(data?.length ? "" : "No invoices are available.");
+      setMessage(data?.length ? "" : "No documents are available.");
     }
     loadInvoices();
   }, []);
@@ -80,7 +80,7 @@ export function InvoiceReview() {
       .eq("id", selected.id);
     if (fieldsError || docError) return setStatus("Could not save. Try again.");
 
-    setStatus("Invoice approved.");
+    setStatus("Document approved.");
     setInvoices(invoices.map((i) => (i.id === selected.id ? { ...i, status: "approved" } : i)));
   }
 
@@ -92,7 +92,7 @@ export function InvoiceReview() {
   return (
     <>
       <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-base font-semibold">Available invoices</h2>
+        <h2 className="text-base font-semibold">Available documents</h2>
         {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
         <ul className="mt-3 divide-y divide-slate-100">
           {invoices.map((invoice) => (
@@ -102,7 +102,12 @@ export function InvoiceReview() {
                 onClick={() => selectInvoice(invoice)}
                 className={`flex w-full flex-wrap justify-between gap-2 px-2 py-3 text-left text-sm hover:bg-slate-50 ${selected?.id === invoice.id ? "bg-blue-50" : ""}`}
               >
-                <span>{invoice.file_name}</span>
+                <span>
+                  <span className="mr-2 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    {invoice.doc_type === "receipt" ? "Receipt" : "Invoice"}
+                  </span>
+                  {invoice.file_name}
+                </span>
                 <span className="text-slate-500">{invoice.status.replaceAll("_", " ")}</span>
               </button>
             </li>
@@ -118,30 +123,34 @@ export function InvoiceReview() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={previewUrl} alt={selected.file_name} className="max-h-96 w-full object-contain" />
             ) : (
-              <p className="px-5 text-sm font-medium text-slate-600">Select an invoice to see it here</p>
+              <p className="px-5 text-sm font-medium text-slate-600">Select a document to see it here</p>
             )}
           </div>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <h2 className="text-base font-semibold">Invoice details</h2>
+          <h2 className="text-base font-semibold">Document details</h2>
           <p className="mt-1 text-sm text-slate-500">
-            {selected ? "Review and correct the fields, then approve." : "Select an invoice to edit its fields."}
+            {selected ? "Review and correct the fields, then approve." : "Select a document to edit its fields."}
           </p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
-            {FIELDS.map((f) => (
+            {FIELDS.map((f) => {
+              const missing = !!selected && !values[f.name];
+              return (
               <label key={f.name} className={labelClass}>
                 {f.label}
                 <input
-                  className={inputClass}
+                  className={missing ? inputClass.replace("border-slate-300", "border-red-500").replace("focus:border-blue-600", "focus:border-red-500") : inputClass}
                   type={f.type}
                   step={f.type === "number" ? "0.01" : undefined}
                   disabled={!selected}
                   value={values[f.name] ?? ""}
                   onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
                 />
+                {missing && <span className="mt-1 block text-xs text-red-600">Missing value</span>}
               </label>
-            ))}
+              );
+            })}
           </div>
           <div className="mt-8 flex items-center justify-end gap-4 border-t border-slate-200 pt-5">
             {status && <p className="text-sm text-slate-600">{status}</p>}

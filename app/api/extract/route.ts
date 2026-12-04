@@ -26,6 +26,8 @@ const apiCall = new OpenAI({
 export async function POST(req: Request) {
     const formData = await req.formData();
     const file = formData.get("file");
+    // Only "invoice" and "receipt" are allowed, anything else becomes "invoice"
+    const docType = formData.get("doc_type") === "receipt" ? "receipt" : "invoice";
 
     if (!file || !(file instanceof File)) {
         return NextResponse.json(
@@ -48,7 +50,7 @@ export async function POST(req: Request) {
                     content: [
                         {
                             type: "text",
-                            text: "Extract and pull out all of the invoice or receipt fields from this image"
+                            text: `Extract and pull out all of the ${docType} fields from this image`
                         },
                         {
                             type: "image_url",
@@ -105,7 +107,7 @@ export async function POST(req: Request) {
         const { data: docRecord, error: docError } = await supabase
             .from("documents")
             .insert({
-                doc_type: "invoice",
+                doc_type: docType,
                 file_name: file.name,
                 file_path: filePath,
                 status: "pending_review",
