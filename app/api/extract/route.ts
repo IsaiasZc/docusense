@@ -10,9 +10,9 @@ const ExtractedObject = z.object({
     date_of_purchase: z.string().nullable(),
     items: z.array(z.object({
         name: z.string(),
-        quantity: z.string(),
-        unit_price: z.string(),
-        line_price: z.string()
+        quantity: z.number(),
+        unit_price: z.number(),
+        line_total: z.number()
     })),
     item_quantity: z.string(),
     sub_total: z.string().nullable(),
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
                     content: [
                         {
                             type: "text",
-                            text: "Extract and pull out all of the invoice or receipt fields from this image. You need to pull each item with its name, quantity, unit price per item and the total price of the quantity of those items. Item should be replaced with the name of the item. If there is no quantity on the item then assume that the item only has a quantity of 1"
+                            text: "Extract and pull out all of the invoice or receipt fields from this image. You need to pull each item with its name, quantity, unit price per item and the total price of the quantity of those items and return quantity, unit_price, and line_total as plain numbers without a comma or $ sign. If there is no quantity on the item then assume that the item only has a quantity of 1"
                         },
                         {
                             type: "image_url",
@@ -134,7 +134,6 @@ export async function POST(req: Request) {
         const fieldsToInsert = [
             { document_id: docRecord.id, field_name: "vendor_name", ai_value: extracted.vendorName, value: extracted.vendorName },
             { document_id: docRecord.id, field_name: "date", ai_value: extracted.date_of_purchase, value: extracted.date_of_purchase },
-            { document_id: docRecord.id, field_name: "items", ai_value: JSON.stringify(extracted.items), value: JSON.stringify(extracted.items) },
             { document_id: docRecord.id, field_name: "item_quantity", ai_value: extracted.item_quantity, value: extracted.item_quantity },
             { document_id: docRecord.id, field_name: "subtotal", ai_value: extracted.sub_total, value: extracted.sub_total },
             { document_id: docRecord.id, field_name: "tax", ai_value: extracted.tax, value: extracted.tax },
@@ -152,6 +151,30 @@ export async function POST(req: Request) {
             await supabase.storage.from("documents").remove([filePath]);
             return NextResponse.json(
                 { success: false, error: "Failed to save extracted fields" },
+                { status: 500 }
+            );
+        }
+
+        const lineItems = extracted.items.map((item, index) => ({
+            document_id: docRecord.id,
+            position: index,
+            description: item.name,
+            quantity: Number(item.quantity),
+            unit_price: Number(item.unit_price),
+            total: Number(item.line_total)
+        }));
+
+            const { error: itemsError } = await supabase
+            .from("line_items")
+            .insert(lineItems);
+
+        if (itemsError) {
+            console.error("Database insert error (line_items):", itemsError);
+            // Rollback: remove the document row and the uploaded file
+            await supabase.from("documents").delete().eq("id", docRecord.id);
+            await supabase.storage.from("documents").remove([filePath]);
+            return NextResponse.json(
+                { success: false, error: "Failed to save line items" },
                 { status: 500 }
             );
         }
