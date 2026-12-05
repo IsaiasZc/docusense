@@ -1,63 +1,126 @@
 "use client";
 
-import { useState } from "react";
-import { ParsedObject } from "./api/extract/route";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase";
+import StatusBadge from "@/components/StatusBadge";
 
-export default function HomePage() {
-    const [selectedFile, setSelectedFile] = useState<File | null>(null)
-    const [records, setRecords] = useState<ParsedObject[]>([])
-    const [isLoading, setIsLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+interface DocumentRecord {
+  id: string;
+  file_name: string;
+  doc_type: string;
+  status: string;
+  created_at: string;
+}
 
-    async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
-        e.preventDefault()
-        if (!selectedFile) {
-            setError("There was an error"); 
-            return; 
-        }
-        setIsLoading(true);
-        setError(null);
+export default function Dashboard() {
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-        try{
-            const formData = new FormData();
-            formData.append("file", selectedFile);
+  useEffect(() => {
+    async function fetchDocuments() {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from("documents")
+        .select("id, file_name, doc_type, status, created_at")
+        .order("created_at", { ascending: false });
 
-            const res = await fetch("/api/extract", {method: "POST", body: formData});
-            const result = await res.json();
-
-            if (!res.ok || ! result.success) {
-                setError(result.error ?? "There was a failure in extracting the info.")
-            } else {
-                setRecords((prev) => [...prev, result.data])
-            }
-        } catch {
-            setError("There was an error with extracting the info")
-        } finally {
-            setIsLoading(false);
-        }
+      if (error) {
+        setError("Failed to load documents from Supabase.");
+      } else {
+        setDocuments(data ?? []);
+      }
+      setLoading(false);
     }
 
-    return(
-        <main>
-            {isLoading && <p>Extracting Document</p>}
-            {error && <p role="alert">{error}</p>}
-            {records.length > 0 && (
-                <section>
-                    <h2>Extracted Docs</h2>
-                    <ul>
-                        {records.map((record, index) => (
-                            <li key={index}>
-                                <pre>{JSON.stringify(record, null, 2)}</pre>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-            <h1>Document Extractor</h1>
-            <form onSubmit={handleSubmit}>
-                <input type="file" accept="image/*" onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}></input>
-                <button type="submit">Submit File</button>
-            </form>
-        </main>
-    )
+    fetchDocuments();
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            View all uploaded invoices and track their review status.
+          </p>
+        </div>
+
+        <Link
+          href="/invoices/upload"
+          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+        >
+          + Upload Document
+        </Link>
+      </div>
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Loading documents...
+        </div>
+      ) : error ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {error}
+        </div>
+      ) : documents.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
+          <p className="text-sm text-slate-600">No documents uploaded yet.</p>
+          <Link
+            href="/invoices/upload"
+            className="mt-3 inline-block text-sm font-medium text-blue-600 hover:underline"
+          >
+            Upload your first invoice
+          </Link>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium uppercase text-slate-500">
+              <tr>
+                <th className="px-6 py-3.5">File name</th>
+                <th className="px-6 py-3.5">Type</th>
+                <th className="px-6 py-3.5">Uploaded</th>
+                <th className="px-6 py-3.5">Status</th>
+                <th className="px-6 py-3.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {documents.map((doc) => (
+                <tr key={doc.id} className="hover:bg-slate-50/80">
+                  <td className="px-6 py-4 font-medium text-slate-900">
+                    {doc.file_name}
+                  </td>
+                  <td className="px-6 py-4 capitalize text-slate-600">
+                    {doc.doc_type || "Invoice"}
+                  </td>
+                  <td className="px-6 py-4 text-slate-500">
+                    {doc.created_at
+                      ? new Date(doc.created_at).toLocaleDateString()
+                      : "-"}
+                  </td>
+                  <td className="px-6 py-4">
+                    <StatusBadge status={doc.status} />
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    <Link
+                      href="/invoices/review"
+                      className="font-medium text-blue-600 hover:underline"
+                    >
+                      Review
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
 }
