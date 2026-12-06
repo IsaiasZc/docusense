@@ -3,6 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 
+const labelClass = "block text-sm font-medium text-slate-700";
+const ACCEPTED = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+];
+
 async function convertPdfToImages(pdfFile: File): Promise<File[]> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
@@ -51,8 +60,27 @@ async function convertPdfToImages(pdfFile: File): Promise<File[]> {
 
 export default function InvoiceUploadPage() {
   const [file, setFile] = useState<File | null>(null);
+  const [docType, setDocType] = useState("invoice");
+  const [dragging, setDragging] = useState(false);
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
+
+  // Used by both the file input and the drop zone
+  function pickFile(picked: File | undefined) {
+    setSaved(false);
+    if (!picked) return;
+    const isPdf =
+      picked.type === "application/pdf" ||
+      picked.name.toLowerCase().endsWith(".pdf");
+    if (!ACCEPTED.includes(picked.type) && !isPdf) {
+      setFile(null);
+      return setMessage(
+        "Only pdf, png, jpeg, webp or gif files are accepted."
+      );
+    }
+    setFile(picked);
+    setMessage("");
+  }
 
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -80,6 +108,8 @@ export default function InvoiceUploadPage() {
 
         const formData = new FormData();
         formData.append("file", currentFile);
+        formData.append("doc_type", docType);
+
         const res = await fetch("/api/extract", {
           method: "POST",
           body: formData,
@@ -92,10 +122,11 @@ export default function InvoiceUploadPage() {
       }
 
       setSaved(true);
+      const label = docType === "receipt" ? "Receipt" : "Invoice";
       setMessage(
         filesToProcess.length > 1
           ? `All ${filesToProcess.length} pages saved.`
-          : "Invoice saved."
+          : `${label} saved.`
       );
     } catch (err) {
       console.error(err);
@@ -118,25 +149,61 @@ export default function InvoiceUploadPage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
-        <p className="text-sm text-slate-500">Invoices / Upload</p>
+        <p className="text-sm text-slate-500">Documents / Upload</p>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-          Upload invoice
+          Upload document
         </h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Upload an image or PDF of your invoice (pdf, png, jpeg, webp or gif) to
-          extract its data.
+          Upload an image or PDF of your invoice or receipt (pdf, png, jpeg,
+          webp or gif) to extract its data.
         </p>
 
         <form
           onSubmit={handleSubmit}
           className="mt-6 max-w-xl rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
         >
-          <input
-            type="file"
-            accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm text-slate-600 file:mr-4 file:cursor-pointer file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
-          />
+          <label className={labelClass}>
+            Document type
+            <select
+              value={docType}
+              onChange={(e) => setDocType(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+            >
+              <option value="invoice">Invoice</option>
+              <option value="receipt">Receipt</option>
+            </select>
+          </label>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              pickFile(e.dataTransfer.files[0]);
+            }}
+            className={`mt-5 rounded-lg border-2 border-dashed p-6 text-center ${
+              dragging
+                ? "border-blue-600 bg-blue-50"
+                : "border-slate-300 bg-slate-50"
+            }`}
+          >
+            <p className="text-sm font-medium text-slate-700">
+              Drag and drop a file here
+            </p>
+            <p className="mt-1 text-sm text-slate-500">or choose a file</p>
+            <input
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+              onChange={(e) => pickFile(e.target.files?.[0])}
+              className="mt-3 block w-full text-sm text-slate-600 file:mr-4 file:cursor-pointer file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+            />
+            <p className="mt-3 text-sm text-slate-600">
+              {file ? `Selected: ${file.name}` : "No file selected"}
+            </p>
+          </div>
           <div className="mt-5 flex items-center gap-4">
             <button
               type="submit"
@@ -150,7 +217,7 @@ export default function InvoiceUploadPage() {
                 href="/invoices/review"
                 className="text-sm font-medium text-blue-600 hover:underline"
               >
-                Review invoice
+                Review document
               </Link>
             )}
           </div>
