@@ -23,7 +23,12 @@ async function convertPdfToImages(pdfFile: File): Promise<File[]> {
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
-    const viewport = page.getViewport({ scale: 2 });
+
+    // Keep max width at 1600px so the image is not too big
+    const baseViewport = page.getViewport({ scale: 1 });
+    const MAX_WIDTH = 1600;
+    const scale = Math.min(2, MAX_WIDTH / baseViewport.width);
+    const viewport = page.getViewport({ scale });
 
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
@@ -40,8 +45,9 @@ async function convertPdfToImages(pdfFile: File): Promise<File[]> {
       canvas,
     }).promise;
 
+    // Save as JPEG (80% quality) for a smaller file size
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/png")
+      canvas.toBlob(resolve, "image/jpeg", 0.8)
     );
 
     if (!blob) {
@@ -49,8 +55,8 @@ async function convertPdfToImages(pdfFile: File): Promise<File[]> {
     }
 
     const pageSuffix = pdf.numPages > 1 ? `_page_${pageNum}` : "";
-    const imageFile = new File([blob], `${baseName}${pageSuffix}.png`, {
-      type: "image/png",
+    const imageFile = new File([blob], `${baseName}${pageSuffix}.jpg`, {
+      type: "image/jpeg",
     });
     imageFiles.push(imageFile);
   }
