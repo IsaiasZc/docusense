@@ -65,7 +65,8 @@ export default function Dashboard() {
             if (!res.ok || ! result.success) {
                 setError(result.error ?? "There was a failure in extracting the info.")
             } else {
-                setRecords((prev) => [...prev, result.data])
+                setRecords((prev) => [...prev, result.data]);
+                setRefreshCount((prev) => prev + 1)
             }
         } catch {
             setError("There was an error with extracting the info")
@@ -168,7 +169,7 @@ export default function Dashboard() {
           + Upload Document
         </Link>
       </div>
-      <h2>*CSV Download*</h2>
+      <h2>CSV Download</h2>
       <p>Select your file below by selecting 'Choose File' to see the raw JSON data to download as a CSV</p>
 
       {isLoading && <p>Extracting Document</p>}
