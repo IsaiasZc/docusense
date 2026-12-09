@@ -20,9 +20,6 @@ const ExtractedObject = z.object({
     total_price: z.string()
 });
 
-// Exports the object so that it can be used
-export type ParsedObject = z.infer<typeof ExtractedObject>;
-
 // Calls the API and gives the necessary info for it to work
 const apiCall = new OpenAI({
     apiKey: process.env.API_KEY,
@@ -116,7 +113,7 @@ export async function POST(req: Request) {
                 doc_type: docType,
                 file_name: file.name,
                 file_path: filePath,
-                status: "pending_review",
+                status: "processing",
             })
             .select("id")
             .single();
@@ -166,17 +163,33 @@ export async function POST(req: Request) {
             total: Number(item.line_total)
         }));
 
+        if (lineItems.length > 0) {
             const { error: itemsError } = await supabase
-            .from("line_items")
-            .insert(lineItems);
+                .from("line_items")
+                .insert(lineItems);
 
-        if (itemsError) {
-            console.error("Database insert error (line_items):", itemsError);
-            // Rollback: remove the document row and the uploaded file
+            if (itemsError) {
+                console.error("Database insert error (line_items):", itemsError);
+                await supabase.from("documents").delete().eq("id", docRecord.id);
+                await supabase.storage.from("documents").remove([filePath]);
+                return NextResponse.json(
+                    { success: false, error: "Failed to save line items" },
+                    { status: 500 }
+                );
+            }
+        }
+
+        const { error: statusError } = await supabase
+            .from("documents")
+            .update({ status: "pending_review" })
+            .eq("id", docRecord.id);
+
+        if (statusError) {
+            console.error("Database update error (documents):", statusError);
             await supabase.from("documents").delete().eq("id", docRecord.id);
             await supabase.storage.from("documents").remove([filePath]);
             return NextResponse.json(
-                { success: false, error: "Failed to save line items" },
+                { success: false, error: "Failed to make the document available for review" },
                 { status: 500 }
             );
         }
